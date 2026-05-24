@@ -65,6 +65,22 @@ def _build_text_encoder(name: str, fp32: bool = False):
     target_cls = resolve_target(preset["target"])
     if fp32:
         preset["kwargs"]["dtype"] = "float32"
+
+    # Honor LLM2VEC_QUANTIZE / LLM2VEC_LOCAL_BASE / LLM2VEC_LOCAL_PEFT
+    # so the gradio server picks up NF4 weights when present. The
+    # underlying `LLM2VecEncoder` already reads these env vars at
+    # __init__, but we forward `quantize` here too because the
+    # downstream `quantize=` ctor arg short-circuits the env read
+    # path and is the ONLY way to flip on bnb without `dtype` being
+    # `bfloat16` (the preset default). Setting `dtype=bfloat16` is
+    # fine — that's the bnb compute_dtype, not the storage dtype, so
+    # it doesn't override the 4-bit weights.
+    quantize = (os.environ.get("LLM2VEC_QUANTIZE") or "").strip().lower() or None
+    if quantize and not fp32:
+        preset["kwargs"]["quantize"] = quantize
+        # bnb 4-bit / 8-bit require CUDA; the wrapper raises otherwise.
+        if not preset["kwargs"].get("device", "auto").startswith("cuda"):
+            preset["kwargs"]["device"] = os.environ.get("TEXT_ENCODER_DEVICE", "cuda:0")
     return target_cls(**preset["kwargs"])
 
 
