@@ -5,6 +5,10 @@
   <a href="https://research.nvidia.com/labs/sil/projects/kimodo/docs/index.html"><img src="https://img.shields.io/badge/docs-online-green.svg" alt="Documentation"></a>
 </p>
 
+> **Fork note:** This is a fork of [nv-tlabs/kimodo](https://github.com/nv-tlabs/kimodo) with added
+> **bitsandbytes quantization support** (NF4/FP4/Int8) for the LLM2Vec text encoder, reducing
+> peak VRAM from ~15 GB to ~5 GB. See [Quantization](#quantization) below.
+
 ## Overview
 
 Kimodo is a **ki**nematic **mo**tion **d**iffusi**o**n model trained on a large-scale (700 hours) commercially-friendly optical motion capture dataset. The model generates high-quality 3D human and robot motions, and is controlled through text prompts and an extensive set of constraints such as full-body pose keyframes, end-effector positions/rotations, 2D paths, and 2D waypoints. Full details of the model architecture and training are available in the [technical report](https://research.nvidia.com/labs/sil/projects/kimodo/assets/kimodo_tech_report.pdf).
@@ -71,6 +75,62 @@ Some notes on installation environment:
 - Kimodo requires ~17GB of VRAM to generate locally entirely on GPU, primarily due to the text embedding model. If you have a smaller card, set `TEXT_ENCODER_DEVICE=cpu` when running Kimodo commands to force text encoding to the CPU. This is slightly slower but reduces VRAM usage to <3 GB.
 - The model has been most extensively tested on GeForce RTX 3090, GeForce RTX 4090, and NVIDIA A100 GPUs, but should work on other recent cards with sufficient VRAM
 - This repo was developed on Linux, though Windows should work especially if using Docker
+
+## Quantization
+
+This fork adds **bitsandbytes** (bnb) quantization support for the LLM2Vec text encoder,
+reducing peak VRAM from ~15 GB to ~5 GB with NF4 weights.
+
+### Quick Start
+
+Set the `LLM2VEC_QUANTIZE` environment variable before running any Kimodo command:
+
+```bash
+# NF4 (4-bit, recommended — ~5 GB peak VRAM, ~4.5 GB disk)
+export LLM2VEC_QUANTIZE=nf4
+
+# FP4 (4-bit float, slightly faster on some architectures)
+export LLM2VEC_QUANTIZE=fp4
+
+# Int8 (8-bit, ~8 GB peak VRAM, larger but faster than 4-bit)
+export LLM2VEC_QUANTIZE=int8
+```
+
+Then run normally:
+
+```bash
+kimodo_gen --prompt "a person walking forward" --duration 5
+kimodo_demo
+```
+
+### Pre-quantized Model Export
+
+For even faster startup, export pre-quantized weights to disk so transformers skips the
+bf16-to-4bit conversion entirely:
+
+```bash
+# Run once to export quantized weights
+python -c "from kimodo.model.llm2vec.llm2vec_wrapper import LLM2VecEncoder; \
+  enc = LLM2VecEncoder(...); enc.model.save_pretrained('/path/to/quantized_base')"
+
+# Point to pre-quantized weights
+export LLM2VEC_LOCAL_BASE=/path/to/quantized_base
+export LLM2VEC_LOCAL_PEFT=/path/to/supervised_adapter
+```
+
+### Environment Variables
+
+| Variable | Description |
+|---|---|
+| `LLM2VEC_QUANTIZE` | Quantization mode: `nf4`, `fp4`, or `int8` |
+| `LLM2VEC_LOCAL_BASE` | Path to pre-quantized base model directory |
+| `LLM2VEC_LOCAL_PEFT` | Path to pre-quantized adapter directory |
+
+### Known Issues Fixed
+
+- **transformers 5.x `caching_allocator_warmup` crash** — bnb-quantized models raise
+  `AttributeError` when the allocator warmup walks the device map. This fork installs
+  a safety shim at import time so the warmup is a no-op for quantized models.
 
 ## Interactive Motion Authoring Demo
 
