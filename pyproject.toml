@@ -35,6 +35,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+quantize = [
+  "bitsandbytes>=0.45",
+]
 demo = [
   "viser @ git+https://github.com/nv-tlabs/kimodo-viser.git",
 ]
@@ -42,6 +45,7 @@ soma = [
   "py-soma-x @ git+https://github.com/NVlabs/SOMA-X.git"
 ]
 all = [
+  "bitsandbytes>=0.45",
   "viser @ git+https://github.com/nv-tlabs/kimodo-viser.git",
   "py-soma-x @ git+https://github.com/NVlabs/SOMA-X.git"
 ]
